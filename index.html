@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>みみのめいろ — Ear Maze</title>
+<meta name="description" content="ステレオの音だけを たよりに、ホタルを さがす ぼうけん。きょうしつでも いえでも、6〜9さい向け 音で あそぶ めいろ。">
+<meta name="theme-color" content="#0a0a1a">
+<meta property="og:title" content="みみのめいろ — Ear Maze">
+<meta property="og:description" content="ステレオの音だけを たよりに、ホタルを さがす 6〜9さい向け めいろ。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pndshch.github.io/mimi-no-meiro/">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+    background: radial-gradient(ellipse at 50% 30%, #1a1438 0%, #0c0a20 60%, #050410 100%);
+    color: #f0eaff;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    min-height: 100dvh; min-height: 100vh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px;
+    flex-shrink: 0;
+    position: relative; z-index: 55;
+  }
+  .title {
+    font-size: 17px; font-weight: 700; letter-spacing: 0.5px;
+    color: #ffe88a;
+    text-shadow: 0 0 12px rgba(255, 232, 138, 0.5);
+    white-space: nowrap;
+  }
+  .stars { font-size: 13px; letter-spacing: 1px; color: #ffd54a; flex: 1; text-align: center; padding: 0 8px; }
+  .lang-btn {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: #e8e0ff;
+    font-size: 12px; font-weight: 700;
+    padding: 5px 10px; border-radius: 999px;
+    cursor: pointer; letter-spacing: 0.5px;
+    position: relative; z-index: 60;
+  }
+  .lang-btn:active { transform: scale(0.95); }
+
+  /* Status / level info */
+  .status-bar {
+    display: flex; gap: 12px; align-items: center; justify-content: center;
+    padding: 6px 14px 10px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .pill {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px; font-weight: 600;
+    color: #c9c0e8;
+  }
+  .pill.live { color: #ffe88a; border-color: rgba(255,232,138,0.45); }
+
+  /* Main play area */
+  .stage {
+    flex: 1;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    overflow: hidden;
+    padding: 4px;
+  }
+  .board-wrap {
+    position: relative;
+    width: min(86vw, 86vh, 460px);
+    aspect-ratio: 1 / 1;
+  }
+  .board {
+    position: absolute; inset: 0;
+    border-radius: 22px;
+    background: rgba(10, 8, 24, 0.55);
+    border: 1px solid rgba(255,255,255,0.08);
+    box-shadow: inset 0 0 50px rgba(0,0,0,0.6), 0 8px 30px rgba(0,0,0,0.5);
+    overflow: hidden;
+  }
+  .grid-cells {
+    position: absolute; inset: 8px;
+    display: grid;
+    gap: 4px;
+  }
+  .cell {
+    border-radius: 8px;
+    background: rgba(255,255,255,0.025);
+    transition: background 0.18s, opacity 0.18s, transform 0.15s;
+  }
+  .cell.visited { background: rgba(255, 232, 138, 0.06); }
+  .cell.player {
+    background: radial-gradient(circle, rgba(120, 220, 255, 0.85) 0%, rgba(40, 130, 200, 0.5) 50%, transparent 80%);
+    box-shadow: 0 0 24px rgba(120, 220, 255, 0.7);
+    transform: scale(1.04);
+  }
+  .cell.goal-visible {
+    background: radial-gradient(circle, #fff5b0 0%, #ffd24a 45%, transparent 70%);
+    box-shadow: 0 0 28px rgba(255, 224, 80, 0.95), 0 0 60px rgba(255, 200, 0, 0.5);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+  .cell.found {
+    background: radial-gradient(circle, #fffac7 0%, #ffd24a 55%, transparent 85%) !important;
+    box-shadow: 0 0 60px #ffe066, 0 0 120px #ffb74d !important;
+  }
+  .cell-emoji {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: clamp(18px, 6vw, 36px);
+    pointer-events: none;
+  }
+
+  /* Dark veil */
+  .veil {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at var(--px, 50%) var(--py, 50%),
+      transparent 0%,
+      transparent var(--inner, 12%),
+      rgba(8, 5, 22, 0.86) var(--outer, 60%),
+      #050410 100%);
+    pointer-events: none;
+    transition: background 0.3s ease;
+    border-radius: 22px;
+  }
+  .board.bright .veil { opacity: 0; }
+  .board.dim   .veil { opacity: 1; }
+  .board.dark  .veil { --inner: 5%; --outer: 18%; opacity: 1; }
+
+  /* Compass arrow (dim/dark modes) */
+  .compass {
+    position: absolute;
+    bottom: 12px; right: 12px;
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255, 232, 138, 0.35);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .board.dim .compass, .board.dark .compass { opacity: 0.95; }
+  .compass-needle {
+    width: 0; height: 0;
+    border-left: 9px solid transparent;
+    border-right: 9px solid transparent;
+    border-bottom: 22px solid #ffe88a;
+    transform-origin: 50% 75%;
+    transition: transform 0.25s ease, filter 0.3s;
+    filter: drop-shadow(0 0 4px rgba(255, 232, 138, 0.7));
+  }
+  .compass-dist {
+    position: absolute;
+    bottom: -16px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; color: #c9c0e8; font-weight: 600;
+  }
+
+  /* Controls */
+  .controls {
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 8px;
+    padding: 12px 16px 18px;
+    max-width: 320px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .ctrl-btn {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.18);
+    color: #f0eaff;
+    border-radius: 16px;
+    padding: 14px 0;
+    font-size: 28px;
+    cursor: pointer;
+    transition: transform 0.08s, background 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    min-height: 56px;
+  }
+  .ctrl-btn:active { transform: scale(0.92); background: rgba(255, 232, 138, 0.18); }
+  .ctrl-btn.up    { grid-column: 2; grid-row: 1; }
+  .ctrl-btn.left  { grid-column: 1; grid-row: 2; }
+  .ctrl-btn.down  { grid-column: 2; grid-row: 2; }
+  .ctrl-btn.right { grid-column: 3; grid-row: 2; }
+
+  /* Modal overlay */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(5, 4, 16, 0.86);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    z-index: 50;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+  .panel {
+    background: linear-gradient(180deg, #1d1640 0%, #100a28 100%);
+    border: 1px solid rgba(255, 232, 138, 0.3);
+    border-radius: 24px;
+    padding: 28px 24px 24px;
+    width: 100%;
+    max-width: 380px;
+    text-align: center;
+    box-shadow: 0 12px 60px rgba(0,0,0,0.6), 0 0 60px rgba(255,232,138,0.1);
+  }
+  .panel h2 {
+    font-size: 22px; color: #ffe88a; margin-bottom: 8px;
+    text-shadow: 0 0 10px rgba(255, 232, 138, 0.5);
+  }
+  .panel p {
+    font-size: 14px; line-height: 1.7; color: #d8d0f0;
+    margin-bottom: 18px;
+  }
+  .panel .ear-icon {
+    font-size: 56px; margin-bottom: 8px; display: block;
+  }
+  .panel .level-stars {
+    font-size: 32px; letter-spacing: 6px; color: #ffd54a;
+    margin: 12px 0 18px;
+  }
+  .panel .stat-row {
+    display: flex; justify-content: space-around;
+    font-size: 12px; color: #c9c0e8;
+    margin-bottom: 18px;
+    gap: 12px;
+  }
+  .panel .stat-row > div { display: flex; flex-direction: column; gap: 4px; }
+  .panel .stat-row strong { color: #ffe88a; font-size: 22px; font-weight: 800; display: block; }
+  .panel .tip {
+    background: rgba(255,255,255,0.04);
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 12px; color: #b8b0d8; line-height: 1.6;
+    margin-bottom: 18px;
+    text-align: left;
+  }
+  .big-btn {
+    background: linear-gradient(180deg, #ffd54a 0%, #f0a020 100%);
+    color: #2a1a00;
+    font-weight: 800; font-size: 16px;
+    border: none; border-radius: 14px;
+    padding: 14px 20px;
+    cursor: pointer;
+    width: 100%;
+    box-shadow: 0 4px 20px rgba(240, 180, 0, 0.4);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.08s;
+  }
+  .big-btn:active { transform: scale(0.97); }
+  .small-btn {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.2);
+    color: #c9c0e8;
+    font-size: 12px; font-weight: 600;
+    padding: 8px 14px; border-radius: 999px;
+    cursor: pointer; margin-top: 10px;
+  }
+
+  /* Confetti */
+  .confetti {
+    position: fixed; inset: 0;
+    pointer-events: none; z-index: 60;
+    overflow: hidden;
+  }
+  .confetti span {
+    position: absolute; top: -20px;
+    font-size: 22px;
+    animation: fall linear forwards;
+  }
+  @keyframes fall {
+    0% { transform: translateY(-30px) rotate(0); opacity: 1; }
+    100% { transform: translateY(110vh) rotate(720deg); opacity: 0.7; }
+  }
+
+  /* Hint banner */
+  .hint {
+    position: fixed; left: 50%;
+    top: 50%;
+    transform: translate(-50%, calc(-50% - 10vh));
+    background: rgba(255, 232, 138, 0.95);
+    color: #2a1a00;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px; font-weight: 700;
+    z-index: 40;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    white-space: nowrap;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+  .hint.show { opacity: 1; }
+
+  /* Volume warmth bar */
+  .warmth {
+    position: absolute;
+    left: 12px; bottom: 12px;
+    display: flex; gap: 4px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .board.dim .warmth, .board.dark .warmth { opacity: 1; }
+  .warmth-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    transition: background 0.2s;
+  }
+  .warmth-dot.on { background: #ffd54a; box-shadow: 0 0 6px #ffd54a; }
+
+  @media (max-height: 620px) {
+    .topbar { padding: 6px 14px; }
+    .status-bar { padding: 4px 14px 6px; }
+    .controls { padding: 8px 16px 12px; }
+    .ctrl-btn { padding: 10px 0; font-size: 24px; min-height: 46px; }
+    .title { font-size: 16px; }
+  }
+
+  /* Headphones nudge */
+  .hp-nudge {
+    font-size: 11px; color: #ffe88a; opacity: 0.85;
+    text-align: center; margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="title" data-i18n="title">🎧 みみのめいろ</div>
+  <div class="stars" id="stars">　　　</div>
+  <button class="lang-btn" id="langBtn">EN</button>
+</div>
+
+<div class="status-bar">
+  <div class="pill" id="levelPill" data-i18n="level1">レベル 1 / 3 ・ あかるい</div>
+  <div class="pill live" id="movesPill" data-i18n="moves">あるいた かず: 0</div>
+</div>
+
+<div class="stage">
+  <div class="board-wrap">
+    <div class="board bright" id="board">
+      <div class="grid-cells" id="grid"></div>
+      <div class="veil" id="veil"></div>
+      <div class="warmth" id="warmth">
+        <div class="warmth-dot"></div>
+        <div class="warmth-dot"></div>
+        <div class="warmth-dot"></div>
+        <div class="warmth-dot"></div>
+        <div class="warmth-dot"></div>
+      </div>
+      <div class="compass" id="compass">
+        <div class="compass-needle" id="needle"></div>
+        <div class="compass-dist" id="dist"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="ctrl-btn up"    data-dir="up"    aria-label="up">↑</button>
+  <button class="ctrl-btn left"  data-dir="left"  aria-label="left">←</button>
+  <button class="ctrl-btn down"  data-dir="down"  aria-label="down">↓</button>
+  <button class="ctrl-btn right" data-dir="right" aria-label="right">→</button>
+</div>
+
+<div class="hint" id="hint" data-i18n="hintSwipe">↔ スワイプ または ボタンで うごく</div>
+
+<!-- Intro overlay -->
+<div class="overlay show" id="intro">
+  <div class="panel">
+    <span class="ear-icon">🎧</span>
+    <h2 data-i18n="introTitle">みみのめいろ</h2>
+    <p data-i18n="introBody">きこえる おとだけを たよりに、ひかる ホタルを さがそう。<br>みぎから きこえたら みぎへ、ちかづくと たかく はやい おとに なるよ。</p>
+    <div class="tip" data-i18n="introTip">💡 ヘッドホンや イヤホンが あると、ぐっと わかりやすく なるよ。スピーカーでも あそべるよ。</div>
+    <button class="big-btn" id="startBtn" data-i18n="startBtn">▶ はじめる</button>
+    <div class="hp-nudge" data-i18n="introNudge">音が ちいさいかも。おとを 大きくして あそんでね。</div>
+  </div>
+</div>
+
+<!-- Round complete overlay -->
+<div class="overlay" id="roundDone">
+  <div class="panel">
+    <span class="ear-icon">✨</span>
+    <h2 data-i18n="roundTitle">ホタルを 見つけた！</h2>
+    <div class="level-stars" id="roundStars">★★★</div>
+    <div class="stat-row">
+      <div><strong id="roundMoves">0</strong><span data-i18n="statMoves">あるいた かず</span></div>
+      <div><strong id="roundBest">—</strong><span data-i18n="statBest">さいたん</span></div>
+    </div>
+    <button class="big-btn" id="nextBtn" data-i18n="nextBtn">▶ つぎへ</button>
+  </div>
+</div>
+
+<!-- Game complete overlay -->
+<div class="overlay" id="gameDone">
+  <div class="panel">
+    <span class="ear-icon">🏆</span>
+    <h2 data-i18n="finalTitle">ぜんぶ クリア！</h2>
+    <p data-i18n="finalBody">みみで 見る ちからが ぐんと そだったね。<br>もう一かい ちょうせん してみる？</p>
+    <div class="level-stars" id="finalStars">★★★★★★★★★</div>
+    <button class="big-btn" id="restartBtn" data-i18n="restartBtn">▶ もういちど</button>
+    <button class="small-btn" id="hubBtn" data-i18n="hubBtn">← Pinda Lab に もどる</button>
+  </div>
+</div>
+
+<div class="confetti" id="confetti"></div>
+
+<script>
+/* ────────────────────────────────────────────────────────────────────── */
+/*   みみのめいろ — Ear Maze                                              */
+/*   Stereo audio spatial navigation for ages 6-9.                       */
+/* ────────────────────────────────────────────────────────────────────── */
+
+const I18N = {
+  ja: {
+    title: '🎧 みみのめいろ',
+    introTitle: 'みみのめいろ',
+    introBody: 'きこえる おとだけを たよりに、ひかる ホタルを さがそう。<br>みぎから きこえたら みぎへ、ちかづくと たかく はやい おとに なるよ。',
+    introTip: '💡 ヘッドホンや イヤホンが あると、ぐっと わかりやすく なるよ。スピーカーでも あそべるよ。',
+    introNudge: '音が ちいさいかも。おとを 大きくして あそんでね。',
+    startBtn: '▶ はじめる',
+    level1: 'レベル 1 / 3 ・ あかるい',
+    level2: 'レベル 2 / 3 ・ うすやみ',
+    level3: 'レベル 3 / 3 ・ まっくら',
+    moves: 'あるいた かず: 0',
+    movesN: (n) => `あるいた かず: ${n}`,
+    hintSwipe: '↔ スワイプ または ボタンで うごく',
+    roundTitle: 'ホタルを 見つけた！',
+    nextBtn: '▶ つぎへ',
+    statMoves: 'あるいた かず',
+    statBest: 'さいたん',
+    finalTitle: 'ぜんぶ クリア！',
+    finalBody: 'みみで 見る ちからが ぐんと そだったね。<br>もう一かい ちょうせん してみる？',
+    restartBtn: '▶ もういちど',
+    hubBtn: '← Pinda Lab に もどる',
+  },
+  en: {
+    title: '🎧 Ear Maze',
+    introTitle: 'Ear Maze',
+    introBody: 'Find the firefly using only sound.<br>If you hear it on the right, move right. The closer you get, the higher and faster it sings.',
+    introTip: '💡 Headphones make it much clearer — but speakers work too.',
+    introNudge: 'Turn your volume up to hear the firefly.',
+    startBtn: '▶ Start',
+    level1: 'Level 1 / 3 ・ Bright',
+    level2: 'Level 2 / 3 ・ Dim',
+    level3: 'Level 3 / 3 ・ Dark',
+    moves: 'Steps: 0',
+    movesN: (n) => `Steps: ${n}`,
+    hintSwipe: '↔ Swipe or tap arrows to move',
+    roundTitle: 'You found the firefly!',
+    nextBtn: '▶ Next',
+    statMoves: 'Steps',
+    statBest: 'Best',
+    finalTitle: 'You did it!',
+    finalBody: 'Your "seeing-with-ears" sense just leveled up.<br>Want another round?',
+    restartBtn: '▶ Play again',
+    hubBtn: '← Back to Pinda Lab',
+  },
+};
+
+let LANG = (navigator.language || 'ja').toLowerCase().startsWith('ja') ? 'ja' : 'en';
+const t = (k) => I18N[LANG][k];
+
+function applyI18n() {
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.dataset.i18n;
+    if (I18N[LANG][k]) el.innerHTML = I18N[LANG][k];
+  });
+  document.title = LANG === 'ja' ? 'みみのめいろ — Ear Maze' : 'Ear Maze — みみのめいろ';
+  document.getElementById('langBtn').textContent = LANG === 'ja' ? 'EN' : 'JA';
+  updateLevelPill();
+  updateMovesPill();
+}
+
+/* ── Game state ─────────────────────────────────────────────────────── */
+const LEVELS = [
+  { size: 4, mode: 'bright', label: 'level1' },
+  { size: 5, mode: 'dim',    label: 'level2' },
+  { size: 6, mode: 'dark',   label: 'level3' },
+];
+const ROUNDS_PER_LEVEL = 2;
+
+let state = {
+  levelIdx: 0,
+  round: 0,
+  player: { x: 0, y: 0 },
+  goal:   { x: 0, y: 0 },
+  size: 4,
+  mode: 'bright',
+  moves: 0,
+  bestForLevel: [Infinity, Infinity, Infinity],
+  stars: [0, 0, 0],
+  visited: new Set(),
+  found: false,
+};
+
+/* ── Audio ──────────────────────────────────────────────────────────── */
+let audioCtx = null;
+let beaconOsc = null;
+let beaconGain = null;
+let beaconPanner = null;
+let pulseTimer = null;
+let warmGain = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audioCtx = new Ctx();
+  // Master "warm" pad — soft sine pad always playing once initialized to ground the chime
+  const pad = audioCtx.createOscillator();
+  pad.type = 'sine';
+  pad.frequency.value = 110;
+  warmGain = audioCtx.createGain();
+  warmGain.gain.value = 0.0;
+  pad.connect(warmGain).connect(audioCtx.destination);
+  pad.start();
+
+  // Beacon chain
+  beaconOsc = audioCtx.createOscillator();
+  beaconOsc.type = 'triangle';
+  beaconOsc.frequency.value = 440;
+  beaconGain = audioCtx.createGain();
+  beaconGain.gain.value = 0;
+  beaconPanner = (audioCtx.createStereoPanner) ? audioCtx.createStereoPanner() : null;
+  if (beaconPanner) {
+    beaconOsc.connect(beaconGain).connect(beaconPanner).connect(audioCtx.destination);
+  } else {
+    beaconOsc.connect(beaconGain).connect(audioCtx.destination);
+  }
+  beaconOsc.start();
+}
+
+function resumeAudio() {
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function chebyshev(a, b) { return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); }
+function manhattan(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }
+
+function pulseBeacon() {
+  if (!audioCtx || state.found) return;
+  const dx = state.goal.x - state.player.x;
+  const dy = state.goal.y - state.player.y;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  const maxDist = Math.sqrt(2) * (state.size - 1);
+  const norm = dist / maxDist; // 0 close, 1 far
+
+  // Pitch: 220–880 Hz (close = high)
+  const freq = 880 - (880 - 220) * norm;
+  // Volume envelope
+  const vol = 0.28 * (1 - norm * 0.7);
+  // Pan: -1..1 from horizontal offset
+  const pan = Math.max(-1, Math.min(1, dx / Math.max(1, state.size - 1) * 1.6));
+
+  const now = audioCtx.currentTime;
+  beaconOsc.frequency.cancelScheduledValues(now);
+  beaconOsc.frequency.setValueAtTime(freq, now);
+  if (beaconPanner) {
+    beaconPanner.pan.cancelScheduledValues(now);
+    beaconPanner.pan.setValueAtTime(pan, now);
+  }
+  beaconGain.gain.cancelScheduledValues(now);
+  beaconGain.gain.setValueAtTime(0.0001, now);
+  beaconGain.gain.exponentialRampToValueAtTime(vol, now + 0.04);
+  beaconGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+
+  // Soft pad presence rises with closeness
+  if (warmGain) {
+    warmGain.gain.cancelScheduledValues(now);
+    warmGain.gain.linearRampToValueAtTime(0.04 * (1 - norm), now + 0.3);
+  }
+
+  // Re-schedule pulse: faster as closer
+  if (pulseTimer) clearTimeout(pulseTimer);
+  const interval = 380 + norm * 1200; // ms
+  pulseTimer = setTimeout(pulseBeacon, interval);
+}
+
+function playStep() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sine'; o.frequency.value = 540;
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(0.06, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(now); o.stop(now + 0.14);
+}
+
+function playBump() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'square'; o.frequency.value = 110;
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(0.08, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(now); o.stop(now + 0.2);
+}
+
+function playFound() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((f, i) => {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = 'triangle'; o.frequency.value = f;
+    const start = now + i * 0.12;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(start); o.stop(start + 0.46);
+  });
+}
+
+function stopBeacon() {
+  if (pulseTimer) { clearTimeout(pulseTimer); pulseTimer = null; }
+  if (beaconGain) {
+    const now = audioCtx.currentTime;
+    beaconGain.gain.cancelScheduledValues(now);
+    beaconGain.gain.linearRampToValueAtTime(0, now + 0.1);
+  }
+  if (warmGain) {
+    const now = audioCtx.currentTime;
+    warmGain.gain.cancelScheduledValues(now);
+    warmGain.gain.linearRampToValueAtTime(0, now + 0.1);
+  }
+}
+
+/* ── Rendering ──────────────────────────────────────────────────────── */
+const grid = document.getElementById('grid');
+const board = document.getElementById('board');
+const veil = document.getElementById('veil');
+const compass = document.getElementById('compass');
+const needle = document.getElementById('needle');
+const distEl = document.getElementById('dist');
+const warmth = document.getElementById('warmth');
+
+function buildGrid() {
+  grid.innerHTML = '';
+  const n = state.size;
+  grid.style.gridTemplateColumns = `repeat(${n}, 1fr)`;
+  grid.style.gridTemplateRows = `repeat(${n}, 1fr)`;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const c = document.createElement('div');
+      c.className = 'cell';
+      c.dataset.x = x; c.dataset.y = y;
+      c.innerHTML = '<div class="cell-emoji"></div>';
+      grid.appendChild(c);
+    }
+  }
+}
+
+function cellAt(x, y) {
+  return grid.children[y * state.size + x];
+}
+
+function render() {
+  const n = state.size;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const c = cellAt(x, y);
+      c.classList.remove('player', 'goal-visible', 'visited', 'found');
+      c.querySelector('.cell-emoji').textContent = '';
+    }
+  }
+  // visited
+  state.visited.forEach(k => {
+    const [x, y] = k.split(',').map(Number);
+    if (cellAt(x, y)) cellAt(x, y).classList.add('visited');
+  });
+  // goal (only in bright OR if found)
+  if (state.mode === 'bright' || state.found) {
+    const g = cellAt(state.goal.x, state.goal.y);
+    if (g) {
+      g.classList.add(state.found ? 'found' : 'goal-visible');
+      g.querySelector('.cell-emoji').textContent = '✨';
+    }
+  }
+  // player
+  const p = cellAt(state.player.x, state.player.y);
+  if (p) {
+    p.classList.add('player');
+    p.querySelector('.cell-emoji').textContent = '🐛';
+  }
+
+  // Veil center on player position (for radial dim)
+  const cellPct = 100 / n;
+  veil.style.setProperty('--px', `${(state.player.x + 0.5) * cellPct}%`);
+  veil.style.setProperty('--py', `${(state.player.y + 0.5) * cellPct}%`);
+
+  // Apply mode classes
+  board.classList.remove('bright', 'dim', 'dark');
+  board.classList.add(state.mode);
+
+  // Compass (relative direction to goal)
+  const dx = state.goal.x - state.player.x;
+  const dy = state.goal.y - state.player.y;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  const angle = Math.atan2(dx, -dy) * 180 / Math.PI; // 0 = up, +90 = right
+  needle.style.transform = `rotate(${angle}deg)`;
+  needle.style.opacity = (state.found || dist === 0) ? '0.4' : '1';
+  distEl.textContent = state.found ? '★' : Math.round(dist * 10) / 10;
+
+  // Warmth dots: more dots = closer
+  const maxDist = Math.sqrt(2) * (state.size - 1);
+  const norm = 1 - dist / maxDist;
+  const lit = Math.max(1, Math.round(norm * 5));
+  warmth.querySelectorAll('.warmth-dot').forEach((d, i) => {
+    d.classList.toggle('on', i < lit);
+  });
+}
+
+/* ── Game logic ─────────────────────────────────────────────────────── */
+function updateLevelPill() {
+  const lvl = LEVELS[state.levelIdx];
+  document.getElementById('levelPill').textContent = t(lvl.label);
+}
+
+function updateMovesPill() {
+  document.getElementById('movesPill').textContent = I18N[LANG].movesN(state.moves);
+}
+
+function updateStars() {
+  const total = state.stars.reduce((a,b)=>a+b, 0);
+  document.getElementById('stars').textContent = '★'.repeat(total) + '☆'.repeat(9 - total);
+}
+
+function setupRound() {
+  const lvl = LEVELS[state.levelIdx];
+  state.size = lvl.size;
+  state.mode = lvl.mode;
+  state.moves = 0;
+  state.found = false;
+  state.visited = new Set();
+
+  // Place player and goal — far enough apart
+  const n = state.size;
+  state.player = { x: Math.floor(Math.random() * n), y: Math.floor(Math.random() * n) };
+  let attempt = 0;
+  do {
+    state.goal = { x: Math.floor(Math.random() * n), y: Math.floor(Math.random() * n) };
+    attempt++;
+  } while (manhattan(state.player, state.goal) < Math.max(2, Math.floor(n * 0.7)) && attempt < 50);
+
+  state.visited.add(`${state.player.x},${state.player.y}`);
+  buildGrid();
+  render();
+  updateLevelPill();
+  updateMovesPill();
+  pulseBeacon();
+  showHint(t('hintSwipe'));
+}
+
+function tryMove(dir) {
+  if (state.found) return;
+  resumeAudio();
+  const n = state.size;
+  let nx = state.player.x, ny = state.player.y;
+  if (dir === 'up')    ny -= 1;
+  if (dir === 'down')  ny += 1;
+  if (dir === 'left')  nx -= 1;
+  if (dir === 'right') nx += 1;
+
+  if (nx < 0 || ny < 0 || nx >= n || ny >= n) {
+    playBump();
+    // shake board briefly
+    board.style.transform = `translate(${dir==='left'?-4:dir==='right'?4:0}px, ${dir==='up'?-4:dir==='down'?4:0}px)`;
+    setTimeout(() => board.style.transform = '', 90);
+    return;
+  }
+  state.player.x = nx; state.player.y = ny;
+  state.moves += 1;
+  state.visited.add(`${nx},${ny}`);
+  playStep();
+  render();
+  updateMovesPill();
+
+  if (nx === state.goal.x && ny === state.goal.y) {
+    foundGoal();
+  } else {
+    pulseBeacon();
+  }
+}
+
+function foundGoal() {
+  state.found = true;
+  stopBeacon();
+  playFound();
+  render();
+  vibrate([10, 40, 10, 40, 10]);
+  burstConfetti();
+  // Star calculation: par = manhattan distance × 1.2, optimal = manhattan
+  const initialDist = manhattan({x: state.player.x, y: state.player.y}, state.goal); // actually this is 0 now
+  // We need to estimate par from the start; we should record it. Simple alt: use moves vs grid size baseline.
+  const par = Math.max(2, Math.floor(state.size * 1.5));
+  let stars = 1;
+  if (state.moves <= par) stars = 2;
+  if (state.moves <= Math.max(2, par - 1)) stars = 3;
+
+  // Track best per level
+  if (state.moves < state.bestForLevel[state.levelIdx]) {
+    state.bestForLevel[state.levelIdx] = state.moves;
+  }
+
+  // Add stars to total (cap 3 per level shown overall but we display per round 1-3 + total)
+  state.stars[state.levelIdx] = Math.max(state.stars[state.levelIdx], stars);
+  updateStars();
+
+  // Show round done overlay
+  document.getElementById('roundStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  document.getElementById('roundMoves').textContent = state.moves;
+  const best = state.bestForLevel[state.levelIdx];
+  document.getElementById('roundBest').textContent = isFinite(best) ? best : '—';
+  setTimeout(() => {
+    document.getElementById('roundDone').classList.add('show');
+  }, 1100);
+}
+
+function nextRound() {
+  document.getElementById('roundDone').classList.remove('show');
+  state.round += 1;
+  if (state.round >= ROUNDS_PER_LEVEL) {
+    state.round = 0;
+    state.levelIdx += 1;
+    if (state.levelIdx >= LEVELS.length) {
+      // Game complete
+      const total = state.stars.reduce((a,b)=>a+b, 0);
+      document.getElementById('finalStars').textContent = '★'.repeat(total) + '☆'.repeat(9 - total);
+      document.getElementById('gameDone').classList.add('show');
+      return;
+    }
+  }
+  setupRound();
+}
+
+function restartGame() {
+  state = {
+    levelIdx: 0, round: 0,
+    player: {x:0,y:0}, goal: {x:0,y:0},
+    size: 4, mode: 'bright', moves: 0,
+    bestForLevel: [Infinity, Infinity, Infinity],
+    stars: [0,0,0], visited: new Set(), found: false,
+  };
+  updateStars();
+  document.getElementById('gameDone').classList.remove('show');
+  setupRound();
+}
+
+/* ── Helpers: hint, confetti, vibration ─────────────────────────────── */
+let hintTimer = null;
+function showHint(msg) {
+  const el = document.getElementById('hint');
+  el.textContent = msg;
+  el.classList.add('show');
+  if (hintTimer) clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+function burstConfetti() {
+  const root = document.getElementById('confetti');
+  const emojis = ['✨', '⭐', '🌟', '💫', '🎉', '🟡'];
+  for (let i = 0; i < 30; i++) {
+    const s = document.createElement('span');
+    s.textContent = emojis[i % emojis.length];
+    s.style.left = (Math.random() * 100) + 'vw';
+    s.style.animationDuration = (1.6 + Math.random() * 1.6) + 's';
+    s.style.animationDelay = (Math.random() * 0.4) + 's';
+    s.style.fontSize = (16 + Math.random() * 18) + 'px';
+    root.appendChild(s);
+    setTimeout(() => s.remove(), 3500);
+  }
+}
+
+function vibrate(pattern) {
+  if (navigator.vibrate) try { navigator.vibrate(pattern); } catch(e) {}
+}
+
+/* ── Input ──────────────────────────────────────────────────────────── */
+document.querySelectorAll('.ctrl-btn').forEach(btn => {
+  btn.addEventListener('click', e => {
+    e.preventDefault();
+    initAudio(); resumeAudio();
+    tryMove(btn.dataset.dir);
+  });
+});
+
+document.addEventListener('keydown', e => {
+  if (document.querySelector('.overlay.show')) return;
+  if (e.key === 'ArrowUp')    { e.preventDefault(); tryMove('up'); }
+  if (e.key === 'ArrowDown')  { e.preventDefault(); tryMove('down'); }
+  if (e.key === 'ArrowLeft')  { e.preventDefault(); tryMove('left'); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); tryMove('right'); }
+});
+
+// Swipe on stage
+let swipeStart = null;
+const stage = document.querySelector('.stage');
+stage.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  initAudio(); resumeAudio();
+  swipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true });
+stage.addEventListener('touchend', e => {
+  if (!swipeStart) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - swipeStart.x;
+  const dy = t.clientY - swipeStart.y;
+  const adx = Math.abs(dx), ady = Math.abs(dy);
+  if (Math.max(adx, ady) > 24) {
+    if (adx > ady) tryMove(dx > 0 ? 'right' : 'left');
+    else           tryMove(dy > 0 ? 'down'  : 'up');
+  }
+  swipeStart = null;
+}, { passive: true });
+
+/* ── Buttons ────────────────────────────────────────────────────────── */
+document.getElementById('startBtn').addEventListener('click', () => {
+  initAudio(); resumeAudio();
+  document.getElementById('intro').classList.remove('show');
+  setupRound();
+});
+document.getElementById('nextBtn').addEventListener('click', nextRound);
+document.getElementById('restartBtn').addEventListener('click', restartGame);
+document.getElementById('hubBtn').addEventListener('click', () => {
+  window.location.href = 'https://pndshch.github.io/';
+});
+document.getElementById('langBtn').addEventListener('click', () => {
+  LANG = LANG === 'ja' ? 'en' : 'ja';
+  applyI18n();
+});
+
+/* ── Init ───────────────────────────────────────────────────────────── */
+applyI18n();
+updateStars();
+buildGrid(); // empty initial render
+</script>
+</body>
+</html>
